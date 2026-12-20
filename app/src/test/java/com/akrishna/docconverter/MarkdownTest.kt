@@ -65,7 +65,8 @@ class FeatureTest {
 
     @Test fun commonTargetsForBatches() {
         assertEquals(listOf(Fmt.PDF, Fmt.MD, Fmt.DOCX), commonTargets(listOf(Fmt.TXT)))
-        assertEquals(listOf(Fmt.PDF), commonTargets(listOf(Fmt.TXT, Fmt.DOCX, Fmt.JPG)))
+        assertEquals(listOf(Fmt.PDF, Fmt.MD), commonTargets(listOf(Fmt.TXT, Fmt.DOCX, Fmt.JPG)))
+        assertEquals(listOf(Fmt.TXT, Fmt.MD, Fmt.DOCX), commonTargets(listOf(Fmt.PNG, Fmt.PDF)).filter { it.isTextLike })
         assertEquals(emptyList<Fmt>(), commonTargets(emptyList()))
     }
 

@@ -38,9 +38,10 @@ fun detectFormat(mime: String?, name: String?): Fmt? {
     }
 }
 
-/** Conversions supported from [src]. PDF to PDF means "extract / split pages". */
+/** Conversions supported from [src]. PDF to PDF means "extract / split pages"; image or PDF to text uses OCR when needed. */
 fun targetsFor(src: Fmt): List<Fmt> = when (src) {
-    Fmt.JPG, Fmt.PNG, Fmt.WEBP -> listOf(Fmt.JPG, Fmt.PNG, Fmt.WEBP, Fmt.PDF).filter { it != src }
+    Fmt.JPG, Fmt.PNG, Fmt.WEBP ->
+        listOf(Fmt.JPG, Fmt.PNG, Fmt.WEBP, Fmt.PDF, Fmt.TXT, Fmt.MD, Fmt.DOCX).filter { it != src }
     Fmt.PDF -> listOf(Fmt.PNG, Fmt.JPG, Fmt.WEBP, Fmt.TXT, Fmt.MD, Fmt.DOCX, Fmt.PDF)
     Fmt.TXT -> listOf(Fmt.PDF, Fmt.MD, Fmt.DOCX)
     Fmt.MD -> listOf(Fmt.PDF, Fmt.TXT, Fmt.DOCX)

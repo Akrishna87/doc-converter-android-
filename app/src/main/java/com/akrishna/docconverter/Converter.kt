@@ -122,7 +122,12 @@ object Converter {
             Fmt.TXT -> plain(readText(cr, s.uri))
             Fmt.MD -> parseMarkdown(readText(cr, s.uri))
             Fmt.DOCX -> readDocx(readBytes(cr, s.uri))
-            Fmt.PDF -> plain(PdfOps.extractText(ctx, s.uri))
+            Fmt.PDF -> {
+                val text = PdfOps.extractText(ctx, s.uri)
+                // No selectable text means a scanned PDF: fall back to on-device OCR.
+                plain(if (text.isNotBlank()) text else Ocr.recognizePdf(ctx, s.uri))
+            }
+            Fmt.JPG, Fmt.PNG, Fmt.WEBP -> plain(Ocr.recognize(decodeImage(cr, s.uri)))
             else -> error("${s.fmt.label} has no text content")
         }
     }

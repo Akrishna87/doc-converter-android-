@@ -23,7 +23,7 @@ A native Android app (Kotlin + Jetpack Compose) that converts documents between 
 - **PDF pages:** keep a range such as `1-3,5,8-` or split into one file per page (real PDF pages, not rasterised).
 - **Settings:** JPG/WEBP quality, PDF render resolution, A4/Letter page size, font size.
 - Results are saved to `Downloads/DocConverter`; open or share them. Files can also be sent in from the share sheet.
-- Scanned (image-only) PDFs have no text to extract, so PDF to TXT/MD/DOCX reports an error for them. OCR is not included.
+- **OCR:** scanned PDFs and photos (JPG/PNG/WEBP) can be converted to TXT, Markdown or DOCX using on-device text recognition (Google ML Kit, Latin script such as English). Handwriting, other scripts and tables are not supported, and the output is plain text, not a searchable PDF.
 
 ## Build
 
@@ -39,6 +39,6 @@ The APK lands in `app/build/outputs/apk/debug/`. GitHub Actions builds it on eve
 
 ## Roadmap
 
-- OCR for scanned PDFs
+- OCR for non-Latin scripts and searchable-PDF output
 - Password-protected PDFs
 - Rich formatting (tables, images) in DOCX conversion

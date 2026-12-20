@@ -33,10 +33,9 @@ object PdfOps {
         }
     }
 
+    /** Selectable text only; blank for scanned PDFs (see [Ocr]). */
     fun extractText(ctx: Context, uri: Uri): String {
-        val text = open(ctx, uri).use { PDFTextStripper().getText(it) }
-        if (text.isBlank()) throw IllegalStateException("No selectable text found (scanned PDF?)")
-        return text
+        return open(ctx, uri).use { PDFTextStripper().getText(it) }
     }
 
     /** Returns (file name, pdf bytes) pairs: one per page when [splitEach], else a single file. */

@@ -10,10 +10,10 @@ android {
         applicationId = "com.akrishna.docmorph"
         minSdk = 29
         targetSdk = 34
-        versionCode = providers.gradleProperty("docmorphVersionCode").orElse("5").get().toInt().also {
+        versionCode = providers.gradleProperty("docmorphVersionCode").orElse("6").get().toInt().also {
             require(it in 5..2100000000) { "Invalid DocMorph version code" }
         }
-        versionName = "1.1.1"
+        versionName = "1.2.0"
     }
 
     // No debug-key fallback. Without credentials CI builds an unsigned release.
@@ -61,6 +61,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.google.mlkit:text-recognition:16.0.0")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

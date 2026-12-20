@@ -140,6 +140,12 @@ private fun Screen(vm: MainViewModel) {
                         FilterChip(selected = target == f, enabled = editable, onClick = { vm.selectTarget(f) }, label = { Text(chipLabel(f, vm.allPdf)) })
                     }
                 }
+                if (target?.isTextLike == true && vm.sources.any { it.fmt.isImage || it.fmt == Fmt.PDF }) {
+                    Text(
+                        "Photos and scanned PDFs are read with on-device OCR (Latin script). Long documents can take a while.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
 
                 if (target == Fmt.JPG || target == Fmt.WEBP) {
                     Text("Image quality: ${opts.imageQuality}%", style = MaterialTheme.typography.titleSmall)
