@@ -10,10 +10,7 @@ android {
         applicationId = "com.akrishna.docmorph"
         minSdk = 29
         targetSdk = 34
-<<<<<<< Updated upstream
-=======
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
->>>>>>> Stashed changes
         versionCode = providers.gradleProperty("docmorphVersionCode").orElse("7").get().toInt().also {
             require(it in 5..2100000000) { "Invalid DocMorph version code" }
         }
