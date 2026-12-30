@@ -91,3 +91,34 @@ jobs:
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/docmorph-release.jks"
+
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { api: [29, 34] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew assembleDebug assembleDebugAndroidTest
+      - name: Device tests
+        run: |
+          sudo chmod 666 /dev/kvm
+          S=$ANDROID_HOME/cmdline-tools/latest/bin
+          IMG="system-images;android-${{ matrix.api }};default;x86_64"
+          yes | $S/sdkmanager "$IMG" emulator platform-tools > /dev/null
+          echo no | $S/avdmanager create avd -n t -k "$IMG" --device pixel_6
+          $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 3072 > /tmp/emu.log 2>&1 &
+          ADB=$ANDROID_HOME/platform-tools/adb
+          timeout 400 $ADB wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          sleep 10
+          $ADB install -r app/build/outputs/apk/debug/app-debug.apk
+          $ADB install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          $ADB logcat -c
+          $ADB shell am instrument -w com.akrishna.docmorph.debug.test/androidx.test.runner.AndroidJUnitRunner | tee out.txt
+          $ADB logcat -d | grep -E 'FATAL|SecurityException|TransportRuntime|BackendRegistry' | head -20 || true
+          grep -q '^OK (' out.txt

@@ -10,6 +10,10 @@ android {
         applicationId = "com.akrishna.docmorph"
         minSdk = 29
         targetSdk = 34
+<<<<<<< Updated upstream
+=======
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+>>>>>>> Stashed changes
         versionCode = providers.gradleProperty("docmorphVersionCode").orElse("7").get().toInt().also {
             require(it in 5..2100000000) { "Invalid DocMorph version code" }
         }
@@ -67,4 +71,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
 }
