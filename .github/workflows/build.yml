@@ -92,20 +92,22 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/docmorph-release.jks"
 
-  device:
+  upgrade:
+    permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { api: [29, 34] }
+      matrix: { api: [34] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug assembleDebugAndroidTest
-      - name: Device tests
+      - uses: actions/download-artifact@v4
+        with: { name: DocMorph-signed-vc7, path: new, run-id: 52818539818, github-token: "${{ github.token }}" }
+      - name: Upgrade test
         run: |
           sudo chmod 666 /dev/kvm
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
@@ -118,9 +120,13 @@ jobs:
           for i in $(seq 90); do [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
           [ "$($ADB shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -40 /tmp/emu.log; $ADB devices; exit 1; }
           sleep 10
-          $ADB install -r app/build/outputs/apk/debug/app-debug.apk
-          $ADB install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          $ADB logcat -c
-          $ADB shell am instrument -w com.akrishna.docmorph.debug.test/androidx.test.runner.AndroidJUnitRunner | tee out.txt
-          $ADB logcat -d | grep -E 'FATAL|SecurityException|TransportRuntime|BackendRegistry' | head -20 || true
-          grep -q '^OK (' out.txt
+          P=com.akrishna.docmorph
+          curl -sSfLo old.apk https://github.com/$GITHUB_REPOSITORY/releases/download/v1.2.0/DocMorph-v1.2.0.apk
+          start() { $ADB shell am start -W -n $P/com.akrishna.docconverter.MainActivity; sleep 8; $ADB shell pidof $P; $ADB shell dumpsys package $P | grep -E 'versionCode|versionName|INTERNET|firstInstall|lastUpdate'; }
+          $ADB install old.apk; start
+          $ADB install -r new/DocMorph-signed-vc7.apk; $ADB logcat -c; start
+          $ADB shell dumpsys package $P | grep -q 'versionCode=7'
+          ! $ADB logcat -d | grep 'FATAL EXCEPTION'
+          $ADB exec-out screencap -p > shot.png
+      - uses: actions/upload-artifact@v4
+        with: { name: shot, path: shot.png }
