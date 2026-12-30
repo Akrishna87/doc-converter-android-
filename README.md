@@ -27,7 +27,7 @@ A native Android app (Kotlin + Jetpack Compose) that converts documents between 
 
 ## Build
 
-Release signing reads `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from the environment. The release workflow fills these from the GitHub secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them the APK is signed with the debug key, which still installs.
+Release signing reads `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` from the environment. The release workflow fills these from the GitHub secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them the release APK is unsigned and will not install.
 
 Requires JDK 17 and the Android SDK (API 34).
 

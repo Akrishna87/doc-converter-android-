@@ -10,10 +10,10 @@ android {
         applicationId = "com.akrishna.docmorph"
         minSdk = 29
         targetSdk = 34
-        versionCode = providers.gradleProperty("docmorphVersionCode").orElse("6").get().toInt().also {
+        versionCode = providers.gradleProperty("docmorphVersionCode").orElse("7").get().toInt().also {
             require(it in 5..2100000000) { "Invalid DocMorph version code" }
         }
-        versionName = "1.2.0"
+        versionName = "1.2.1"
     }
 
     // No debug-key fallback. Without credentials CI builds an unsigned release.
@@ -56,13 +56,15 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-    implementation("com.google.mlkit:text-recognition:16.0.0")
+    // pdfbox-android's latest release still pulls in BouncyCastle 1.72, which has known CVEs.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
