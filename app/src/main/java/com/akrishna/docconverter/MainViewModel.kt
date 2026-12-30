@@ -24,11 +24,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val targets: List<Fmt> get() = commonTargets(sources.map { it.fmt })
     val allPdf: Boolean get() = sources.isNotEmpty() && sources.all { it.fmt == Fmt.PDF }
     val anyTextLike: Boolean get() = sources.any { it.fmt.isTextLike }
+    /** The combine box is only offered for several files; ignore a stale tick once one is left. */
+    val combining: Boolean get() = options.combine && sources.size > 1
     val anyPdf: Boolean get() = sources.any { it.fmt == Fmt.PDF }
 
     /** Ignore incoming picker/share results while a conversion owns the selection. */
     fun setFiles(uris: List<Uri>, append: Boolean) {
-        if (busy) return
+        if (busy || uris.isEmpty()) return // a cancelled picker returns no files
         val cr = getApplication<Application>().contentResolver
         val list = if (append) sources.toMutableList() else mutableListOf()
         val skipped = mutableListOf<String>()

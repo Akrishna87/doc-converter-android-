@@ -9,7 +9,7 @@ import java.util.zip.ZipOutputStream
 // Minimal, dependency-free .docx support: paragraphs, headings (1-3) and bullets.
 
 private const val W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-private val illegalXml = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")
+private val illegalXml = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]")
 
 private fun esc(s: String) =
     s.replace(illegalXml, "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -74,12 +74,12 @@ fun writeDocx(lines: List<MdLine>): ByteArray {
     return out.toByteArray()
 }
 
-private val paraRe = Regex("<w:p(?:\\s[^>]*)?(?:/>|>.*?</w:p>)", RegexOption.DOT_MATCHES_ALL)
+private val paraRe = Regex("<w:p(?:\\s[^>]*?)?(?:/>|>.*?</w:p>)", RegexOption.DOT_MATCHES_ALL)
 private val pPrRe = Regex("<w:pPr>.*?</w:pPr>", RegexOption.DOT_MATCHES_ALL)
 private val styleRe = Regex("<w:pStyle\\s+w:val=\"([^\"]*)\"")
 private val headingRe = Regex("(?i)heading\\s*(\\d)")
 private val tokenRe = Regex(
-    "<w:t(?:\\s[^>]*)?>(.*?)</w:t>|<w:tab\\s*/>|<w:br\\s*/>|<w:cr\\s*/>",
+    "<w:t(?:\\s[^>]*)?(?<!/)>(.*?)</w:t>|<w:tab\\s*/>|<w:br\\s*/>|<w:cr\\s*/>",
     RegexOption.DOT_MATCHES_ALL,
 )
 private val numRe = Regex("&#(x?)([0-9a-fA-F]+);")

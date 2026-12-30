@@ -7,9 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -56,7 +58,7 @@ object Converter {
         }
         srcs.forEachIndexed { i, s ->
             onProgress(i, srcs.size)
-            runCatching { outs += convert(ctx, s, dst, opts) }.onFailure { errs += "${s.name}: ${msg(it)}" }
+            runCatching { convert(ctx, s, dst, opts, outs) }.onFailure { errs += "${s.name}: ${msg(it)}" }
         }
         return RunResult(outs, errs)
     }
@@ -90,20 +92,22 @@ object Converter {
         }
     }
 
-    fun convert(ctx: Context, s: Src, dst: Fmt, opts: Options): List<Output> {
+    /** Outputs are added to [outs] as they are saved, so files written before a failure are still listed. */
+    private fun convert(ctx: Context, s: Src, dst: Fmt, opts: Options, outs: MutableList<Output>) {
         val cr = ctx.contentResolver
-        return when {
+        when {
             s.fmt.isImage && dst.isImage ->
-                listOf(save(ctx, "${s.base}.${dst.ext}", dst.mime, encode(decodeImage(cr, s.uri), dst, opts)))
+                outs += save(ctx, "${s.base}.${dst.ext}", dst.mime, encode(decodeImage(cr, s.uri), dst, opts))
             s.fmt == Fmt.PDF && dst == Fmt.PDF ->
-                PdfOps.extract(ctx, s.uri, opts.pageRange, opts.splitEach, s.base)
-                    .map { (name, bytes) -> save(ctx, name, Fmt.PDF.mime, bytes) }
+                PdfOps.extract(ctx, s.uri, opts.pageRange, opts.splitEach, s.base) { name, bytes ->
+                    outs += save(ctx, name, Fmt.PDF.mime, bytes)
+                }
             dst == Fmt.PDF ->
-                listOf(save(ctx, "${s.base}.pdf", Fmt.PDF.mime, toPdfBytes(ctx, s, opts)))
-            s.fmt == Fmt.PDF && dst.isImage -> pdfToImages(ctx, s, dst, opts)
+                outs += save(ctx, "${s.base}.pdf", Fmt.PDF.mime, toPdfBytes(ctx, s, opts))
+            s.fmt == Fmt.PDF && dst.isImage -> pdfToImages(ctx, s, dst, opts, outs)
             else -> {
                 val lines = loadLines(ctx, s)
-                listOf(save(ctx, "${s.base}.${dst.ext}", dst.mime, linesTo(dst, lines)))
+                outs += save(ctx, "${s.base}.${dst.ext}", dst.mime, linesTo(dst, lines))
             }
         }
     }
@@ -113,7 +117,7 @@ object Converter {
     private fun readBytes(cr: ContentResolver, uri: Uri): ByteArray =
         cr.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot open file")
 
-    private fun readText(cr: ContentResolver, uri: Uri): String = readBytes(cr, uri).toString(Charsets.UTF_8)
+    private fun readText(cr: ContentResolver, uri: Uri): String = decodeText(readBytes(cr, uri))
 
     private fun loadLines(ctx: Context, s: Src): List<MdLine> {
         val cr = ctx.contentResolver
@@ -128,7 +132,6 @@ object Converter {
                 plain(if (text.isNotBlank()) text else Ocr.recognizePdf(ctx, s.uri))
             }
             Fmt.JPG, Fmt.PNG, Fmt.WEBP -> plain(Ocr.recognize(decodeImage(cr, s.uri)))
-            else -> error("${s.fmt.label} has no text content")
         }
     }
 
@@ -145,8 +148,32 @@ object Converter {
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_IMAGE_SIDE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             ?: error("Could not decode image")
+        return upright(bmp, cr, uri)
+    }
+
+    /** BitmapFactory ignores the EXIF orientation that phone cameras rely on; apply it to the pixels. */
+    private fun upright(bmp: Bitmap, cr: ContentResolver, uri: Uri): Bitmap {
+        val orientation = runCatching {
+            cr.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull()
+        val m = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> m.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { m.setRotate(90f); m.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> m.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { m.setRotate(-90f); m.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> m.setRotate(270f)
+            else -> return bmp
+        }
+        val turned = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        if (turned !== bmp) bmp.recycle()
+        return turned
     }
 
     // ---- encoding ----
@@ -233,7 +260,8 @@ object Converter {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNo++).create())
             val c = page.canvas
             c.save()
-            c.clipRect(MARGIN, MARGIN, pageW - MARGIN, pageH - MARGIN)
+            // Stop at this page's last whole line, or a slice of the next one is drawn too.
+            c.clipRect(MARGIN, MARGIN, pageW - MARGIN, MARGIN + layout.getLineBottom(end - 1) - top)
             c.translate(MARGIN.toFloat(), (MARGIN - top).toFloat())
             layout.draw(c)
             c.restore()
@@ -250,10 +278,10 @@ object Converter {
         return out.toByteArray()
     }
 
-    private fun pdfToImages(ctx: Context, s: Src, dst: Fmt, opts: Options): List<Output> {
+    private fun pdfToImages(ctx: Context, s: Src, dst: Fmt, opts: Options, outs: MutableList<Output>) {
         val pfd = ctx.contentResolver.openFileDescriptor(s.uri, "r") ?: error("Cannot open PDF")
-        val results = mutableListOf<Output>()
-        PdfRenderer(pfd).use { renderer ->
+        // The renderer closes the descriptor, but not when its constructor rejects the file.
+        pfd.use { PdfRenderer(it).use { renderer ->
             val pad = renderer.pageCount.toString().length
             for (i in 0 until renderer.pageCount) {
                 renderer.openPage(i).use { page ->
@@ -267,12 +295,11 @@ object Converter {
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     val name = if (renderer.pageCount == 1) "${s.base}.${dst.ext}"
                     else "${s.base}_page${(i + 1).toString().padStart(pad, '0')}.${dst.ext}"
-                    results += save(ctx, name, dst.mime, encode(bmp, dst, opts))
+                    outs += save(ctx, name, dst.mime, encode(bmp, dst, opts))
                     bmp.recycle()
                 }
             }
-        }
-        return results
+        } }
     }
 
     // ---- saving ----

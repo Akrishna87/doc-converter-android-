@@ -33,13 +33,12 @@ object Ocr {
     }
 
     /** Render every page of a PDF and OCR it. Pages are separated by a blank line. */
-    fun recognizePdf(ctx: Context, uri: Uri, onPage: (Int, Int) -> Unit = { _, _ -> }): String {
+    fun recognizePdf(ctx: Context, uri: Uri): String {
         val pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open PDF")
         val pages = mutableListOf<String>()
         withRecognizer { rec ->
-            PdfRenderer(pfd).use { renderer ->
+            pfd.use { PdfRenderer(it).use { renderer ->
                 for (i in 0 until renderer.pageCount) {
-                    onPage(i, renderer.pageCount)
                     renderer.openPage(i).use { page ->
                         val scale = minOf(3f, TARGET_SIDE / maxOf(page.width, page.height))
                         val bmp = Bitmap.createBitmap(
@@ -56,7 +55,7 @@ object Ocr {
                         }
                     }
                 }
-            }
+            } }
         }
         val text = pages.joinToString("\n\n").trim()
         if (text.isEmpty()) throw IllegalStateException("No text recognised in the scanned PDF")

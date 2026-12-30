@@ -1,5 +1,8 @@
 package com.akrishna.docconverter
 
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+
 const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 enum class Fmt(val label: String, val ext: String, val mime: String) {
@@ -35,6 +38,21 @@ fun detectFormat(mime: String?, name: String?): Fmt? {
         "txt" -> Fmt.TXT
         "docx" -> Fmt.DOCX
         else -> if (mime?.startsWith("text/") == true) Fmt.TXT else null
+    }
+}
+
+/** Honour a byte-order mark, else read UTF-8, falling back to Windows-1252 when the bytes are not valid UTF-8. */
+fun decodeText(b: ByteArray): String {
+    fun at(i: Int) = b.getOrNull(i)?.toInt()?.and(0xFF)
+    return when {
+        at(0) == 0xEF && at(1) == 0xBB && at(2) == 0xBF -> String(b, 3, b.size - 3, Charsets.UTF_8)
+        at(0) == 0xFF && at(1) == 0xFE -> String(b, 2, b.size - 2, Charsets.UTF_16LE)
+        at(0) == 0xFE && at(1) == 0xFF -> String(b, 2, b.size - 2, Charsets.UTF_16BE)
+        else -> try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(b)).toString()
+        } catch (e: CharacterCodingException) {
+            String(b, charset("windows-1252"))
+        }
     }
 }
 

@@ -1,10 +1,12 @@
 package com.akrishna.docconverter
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -59,13 +62,18 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    @Suppress("DEPRECATION")
     private fun handleIntent(intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { vm.setFiles(listOf(it), false) }
+        val shared = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE ->
-                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { vm.setFiles(it, false) }
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
         }
+        // Any app can send this. A file:// path would be opened with our own access, so take content:// only.
+        // filterIsInstance: before Android 13 the list's element type is not checked.
+        val files = (shared as List<*>).filterIsInstance<Uri>().filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+        if (files.isEmpty()) toast(this, "Nothing to convert. Share a file, not a link or selected text.")
+        else vm.setFiles(files, false)
     }
 }
 
@@ -185,7 +193,7 @@ private fun Screen(vm: MainViewModel) {
                         Text("Combine all files into one PDF")
                     }
                 }
-                if (target == Fmt.PDF && vm.allPdf && !opts.combine) {
+                if (target == Fmt.PDF && vm.anyPdf && !vm.combining) {
                     OutlinedTextField(
                         value = opts.pageRange,
                         enabled = editable,
@@ -204,7 +212,7 @@ private fun Screen(vm: MainViewModel) {
                     if (vm.busy) {
                         CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp)
                     } else {
-                        Text(if (target == Fmt.PDF && opts.combine && vm.sources.size > 1) "Combine" else "Convert")
+                        Text(if (target == Fmt.PDF && vm.combining) "Combine" else "Convert")
                     }
                 }
                 if (vm.busy) Text(vm.progress, style = MaterialTheme.typography.bodySmall)
@@ -232,8 +240,10 @@ private fun Screen(vm: MainViewModel) {
 private fun open(ctx: Context, out: Output) {
     val i = Intent(Intent.ACTION_VIEW).setDataAndType(out.uri, out.mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { ctx.startActivity(i) }
+    runCatching { ctx.startActivity(i) }.onFailure { toast(ctx, "No app on this phone can open ${out.name}") }
 }
+
+private fun toast(ctx: Context, text: String) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
 
 private fun share(ctx: Context, outs: List<Output>) {
     val i = if (outs.size == 1) {
